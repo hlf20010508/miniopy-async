@@ -3,6 +3,7 @@ import json
 import os
 import unittest
 import warnings
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from io import BytesIO
 from typing import cast
@@ -33,6 +34,17 @@ from miniopy_async.time import utcnow
 from miniopy_async.versioningconfig import VersioningConfig
 
 fake = Faker()
+
+
+@contextmanager
+def skip_if_server_refuses(code: str):
+    """Skip the test if the server rejects the request with this error code."""
+    try:
+        yield
+    except S3Error as error:
+        if error.code != code:
+            raise
+        raise unittest.SkipTest(f"server refuses this request: {code}") from error
 
 
 class Test(unittest.IsolatedAsyncioTestCase):
@@ -338,10 +350,12 @@ class Test(unittest.IsolatedAsyncioTestCase):
         await self.recreate_bucket()
 
     async def test_set_bucket_encryption(self):
-        await self.client.set_bucket_encryption(
-            self.bucket_name,
-            SSEConfig(sseRule.new_sse_s3_rule()),
-        )
+        # play.min.io's free tier license does not include bucket encryption
+        with skip_if_server_refuses("XMinioPaidTierLicenseRequired"):
+            await self.client.set_bucket_encryption(
+                self.bucket_name,
+                SSEConfig(sseRule.new_sse_s3_rule()),
+            )
         await self.recreate_bucket()
 
     async def test_set_bucket_lifecycle(self):
@@ -494,16 +508,18 @@ class Test(unittest.IsolatedAsyncioTestCase):
     async def test_select_object_content(self):
         await self.put_test_file(content=fake.text(5).encode())
 
-        result = await self.client.select_object_content(
-            self.bucket_name,
-            self.test_file_name,
-            SelectRequest(
-                "select * from s3object",
-                CSVInputSerialization(),
-                CSVOutputSerialization(),
-                request_progress=True,
-            ),
-        )
+        # play.min.io rejects S3 Select
+        with skip_if_server_refuses("MethodNotAllowed"):
+            result = await self.client.select_object_content(
+                self.bucket_name,
+                self.test_file_name,
+                SelectRequest(
+                    "select * from s3object",
+                    CSVInputSerialization(),
+                    CSVOutputSerialization(),
+                    request_progress=True,
+                ),
+            )
         async for data in result.stream():
             data.decode()
 
