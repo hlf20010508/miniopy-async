@@ -274,9 +274,8 @@ def check_bucket_name(
             f"bucket name {bucket_name} contains invalid successive characters"
         )
 
-    if (
-        s3_check
-        and bucket_name.startswith("xn--")
+    if s3_check and (
+        bucket_name.startswith("xn--")
         or bucket_name.endswith("-s3alias")
         or bucket_name.endswith("--ol-s3")
     ):

@@ -21,6 +21,7 @@ from miniopy_async.commonconfig import (
 )
 from miniopy_async.datatypes import PostPolicy
 from miniopy_async.deleteobjects import DeleteObject
+from miniopy_async.helpers import check_bucket_name
 from miniopy_async.lifecycleconfig import Expiration, LifecycleConfig
 from miniopy_async.lifecycleconfig import Rule as lcRule
 from miniopy_async.select import (
@@ -45,6 +46,20 @@ def skip_if_server_refuses(code: str):
         if error.code != code:
             raise
         raise unittest.SkipTest(f"server refuses this request: {code}") from error
+
+
+class CheckBucketNameTest(unittest.TestCase):
+    """Offline checks of bucket name validation; no server needed."""
+
+    def test_s3_only_names_are_allowed_off_aws(self):
+        for name in ("xn--bucket", "backup-s3alias", "backup--ol-s3"):
+            check_bucket_name(name)
+            check_bucket_name(name, s3_check=False)
+
+    def test_s3_only_names_are_rejected_on_aws(self):
+        for name in ("xn--bucket", "backup-s3alias", "backup--ol-s3"):
+            with self.assertRaises(ValueError):
+                check_bucket_name(name, s3_check=True)
 
 
 class Test(unittest.IsolatedAsyncioTestCase):
