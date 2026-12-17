@@ -19,7 +19,6 @@
 from __future__ import absolute_import, annotations
 
 import sys
-import time as ctime
 from datetime import datetime, timezone
 
 if sys.version_info > (3, 11):
@@ -125,5 +124,9 @@ def to_signer_date(value: datetime) -> str:
 
 
 def to_float(value: datetime) -> float:
-    """Convert datetime into float value."""
-    return ctime.mktime(value.timetuple()) + value.microsecond * 1e-6
+    """Convert datetime into a POSIX timestamp (seconds since the UTC epoch).
+
+    Naive datetimes are treated as UTC, like the rest of this module (see
+    _to_utc() and utcnow()).
+    """
+    return _to_utc(value).replace(tzinfo=timezone.utc).timestamp()

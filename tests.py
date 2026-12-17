@@ -4,7 +4,7 @@ import os
 import unittest
 import warnings
 from contextlib import contextmanager
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from io import BytesIO
 from typing import cast
 
@@ -30,7 +30,7 @@ from miniopy_async.select import (
 )
 from miniopy_async.sseconfig import Rule as sseRule
 from miniopy_async.sseconfig import SSEConfig
-from miniopy_async.time import utcnow
+from miniopy_async.time import to_float, utcnow
 from miniopy_async.versioningconfig import VersioningConfig
 
 fake = Faker()
@@ -45,6 +45,21 @@ def skip_if_server_refuses(code: str):
         if error.code != code:
             raise
         raise unittest.SkipTest(f"server refuses this request: {code}") from error
+
+
+class ToFloatTest(unittest.TestCase):
+    """Offline checks of time.to_float(); no server needed."""
+
+    def test_aware_datetime_is_a_posix_timestamp(self):
+        brt = timezone(timedelta(hours=-3))
+        self.assertEqual(to_float(datetime(1969, 12, 31, 21, tzinfo=brt)), 0)
+        self.assertEqual(
+            to_float(datetime(2024, 1, 1, 12, 0, 0, 500000, tzinfo=timezone.utc)),
+            1704110400.5,
+        )
+
+    def test_naive_datetime_is_utc(self):
+        self.assertEqual(to_float(datetime(2024, 1, 1, 12)), 1704110400)
 
 
 class Test(unittest.IsolatedAsyncioTestCase):
