@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from datetime import datetime, timedelta
 from io import BytesIO
 from typing import cast
+from unittest import mock
 
 from faker import Faker
 
@@ -19,6 +20,7 @@ from miniopy_async.commonconfig import (
     SnowballObject,
     Tags,
 )
+from miniopy_async.credentials.providers import IamAwsProvider
 from miniopy_async.datatypes import PostPolicy
 from miniopy_async.deleteobjects import DeleteObject
 from miniopy_async.lifecycleconfig import Expiration, LifecycleConfig
@@ -45,6 +47,34 @@ def skip_if_server_refuses(code: str):
         if error.code != code:
             raise
         raise unittest.SkipTest(f"server refuses this request: {code}") from error
+
+
+class IamAwsProviderTest(unittest.IsolatedAsyncioTestCase):
+    """Offline checks of IamAwsProvider; no server needed."""
+
+    async def test_auth_token_is_sent_as_the_token(self):
+        calls = []
+
+        async def fetch(url, headers=None):
+            calls.append((url, headers))
+            return "credentials"
+
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith("AWS_")
+        }
+        with mock.patch.dict(os.environ, env, clear=True):
+            provider = IamAwsProvider(
+                full_uri="http://127.0.0.1/credentials", auth_token="secret-token"
+            )
+            with mock.patch.object(provider, "fetch", fetch):
+                self.assertEqual(await provider.retrieve(), "credentials")
+
+        self.assertEqual(
+            calls,
+            [("http://127.0.0.1/credentials", {"Authorization": "secret-token"})],
+        )
 
 
 class Test(unittest.IsolatedAsyncioTestCase):

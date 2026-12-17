@@ -391,9 +391,7 @@ class IamAwsProvider(Provider):
         self._custom_endpoint = custom_endpoint
         self._session = session
         self._token = os.environ.get("AWS_CONTAINER_AUTHORIZATION_TOKEN") or auth_token
-        self._token_file = (
-            os.environ.get("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE") or auth_token
-        )
+        self._token_file = os.environ.get("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE")
         self._identity_file = (
             os.environ.get("AWS_WEB_IDENTITY_TOKEN_FILE") or token_file
         )
