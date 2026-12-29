@@ -2,6 +2,7 @@ import asyncio
 import unittest
 import warnings
 from io import BytesIO
+from types import SimpleNamespace
 from typing import cast
 
 from faker import Faker
@@ -94,6 +95,82 @@ class Test(unittest.IsolatedAsyncioTestCase):
         stat = await self.client.stat_object(self.bucket_name, object_name)
         self.assertEqual(stat.bucket_name, self.bucket_name)
         self.assertEqual(stat.object_name, object_name)
+
+
+class PutObjectUnknownLengthTest(unittest.IsolatedAsyncioTestCase):
+    """put_object() with length=-1 against stubbed requests; no server needed."""
+
+    part_size = 5 * 1024 * 1024
+
+    def setUp(self):
+        self.client = Minio(
+            "localhost:9000", access_key="minio", secret_key="minio123", secure=False
+        )
+        self.calls: list[tuple] = []
+
+        async def put_object(bucket_name, object_name, data, headers, query_params=None):
+            self.calls.append(("put", len(data)))
+            return "single"
+
+        async def create_multipart_upload(bucket_name, object_name, headers):
+            self.calls.append(("create",))
+            return "upload-id"
+
+        async def upload_part(
+            bucket_name, object_name, data, headers, upload_id, part_number, semaphore=None
+        ):
+            self.calls.append(("part", part_number, len(data)))
+            return f"etag-{part_number}"
+
+        async def complete_multipart_upload(bucket_name, object_name, upload_id, parts):
+            self.calls.append(("complete", upload_id, [p.part_number for p in parts]))
+            return SimpleNamespace(
+                bucket_name=bucket_name,
+                object_name=object_name,
+                version_id=None,
+                etag="etag",
+                http_headers={},
+                location=None,
+            )
+
+        async def abort_multipart_upload(bucket_name, object_name, upload_id):
+            self.calls.append(("abort", upload_id))
+
+        self.client._put_object = put_object
+        self.client._create_multipart_upload = create_multipart_upload
+        self.client._upload_part = upload_part
+        self.client._complete_multipart_upload = complete_multipart_upload
+        self.client._abort_multipart_upload = abort_multipart_upload
+
+    async def put(self, size: int, num_parallel_uploads: int):
+        return await self.client.put_object(
+            "bucket",
+            "object",
+            BytesIO(b"x" * size),
+            -1,
+            part_size=self.part_size,
+            num_parallel_uploads=num_parallel_uploads,
+        )
+
+    async def test_empty_stream_uploads_an_empty_object(self):
+        for num_parallel_uploads in (1, 3):
+            self.calls.clear()
+            result = await self.put(0, num_parallel_uploads)
+            self.assertEqual(result, "single")
+            self.assertEqual(self.calls, [("put", 0)])
+
+    async def test_stream_ending_on_a_part_boundary(self):
+        for parts in (1, 2):
+            for num_parallel_uploads in (1, 3):
+                self.calls.clear()
+                await self.put(parts * self.part_size, num_parallel_uploads)
+                numbers = list(range(1, parts + 1))
+                self.assertEqual(
+                    self.calls,
+                    [("create",)]
+                    + [("part", n, self.part_size) for n in numbers]
+                    + [("complete", "upload-id", numbers)],
+                )
 
 
 if __name__ == "__main__":
