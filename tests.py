@@ -529,5 +529,56 @@ class Test(unittest.IsolatedAsyncioTestCase):
         await self.client.remove_object(self.bucket_name, self.test_file_name)
 
 
+class BaseURLTest(unittest.TestCase):
+    """Offline checks of URL building; no server needed."""
+
+    def test_accelerate_path_style_keeps_region(self):
+        # CreateBucket forces path style, which transfer acceleration lacks,
+        # so the URL falls back to the "s3." host, and that host needs the
+        # region.
+        from urllib.parse import urlunsplit
+
+        from miniopy_async.helpers import BaseURL
+
+        cases = [
+            (
+                ("https://s3-accelerate.amazonaws.com", None),
+                "https://s3.us-east-1.amazonaws.com/my-bucket",
+            ),
+            (
+                ("https://s3-accelerate.amazonaws.com", "ap-south-1"),
+                "https://s3.ap-south-1.amazonaws.com/my-bucket",
+            ),
+            (
+                ("https://s3-accelerate.dualstack.amazonaws.com", "us-west-2"),
+                "https://s3.dualstack.us-west-2.amazonaws.com/my-bucket",
+            ),
+        ]
+        for args, expected in cases:
+            base_url = BaseURL(*args)
+            url = base_url.build(
+                method="PUT",
+                region=base_url.region or "us-east-1",
+                bucket_name="my-bucket",
+            )
+            self.assertEqual(urlunsplit(url), expected)
+
+    def test_accelerate_virtual_style_has_no_region(self):
+        from urllib.parse import urlunsplit
+
+        from miniopy_async.helpers import BaseURL
+
+        base_url = BaseURL("https://s3-accelerate.amazonaws.com", None)
+        url = base_url.build(
+            method="GET",
+            region="us-east-1",
+            bucket_name="my-bucket",
+            object_name="my-object",
+        )
+        self.assertEqual(
+            urlunsplit(url), "https://my-bucket.s3-accelerate.amazonaws.com/my-object"
+        )
+
+
 if __name__ == "__main__":
     unittest.main()
