@@ -2740,7 +2740,9 @@ class Minio:  # pylint: disable=too-many-public-methods
                         )
                 else:
                     part_data = await read_part_data(data, part_size, progress=progress)
-                    if len(part_data) == 0:
+                    if len(part_data) == 0 and part_number > 1:
+                        # The previous part ended the stream exactly.
+                        part_count = part_number - 1
                         break
                     if len(part_data) < part_size:
                         part_count = part_number
